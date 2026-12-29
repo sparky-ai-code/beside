@@ -1,0 +1,26 @@
+{
+  "identifier": "main",
+  "description": "What the Beside window may ask the native side to do.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-snapshot",
+    "allow-set-visible",
+    "allow-set-name",
+    "allow-set-active",
+    "allow-connect",
+    "allow-pair-answer",
+    "allow-disconnect",
+    "allow-forget",
+    "allow-block",
+    "allow-unblock",
+    "allow-pick-and-send",
+    "allow-answer-offer",
+    "allow-cancel-transfer",
+    "allow-clear-transfer",
+    "allow-transfer-files",
+    "allow-open-folder",
+    "allow-thumbnail"
+  ]
+}
