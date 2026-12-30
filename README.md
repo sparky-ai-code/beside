@@ -2,6 +2,10 @@
 
 Send files, folders and photos to a friend's Windows PC on the same network. No accounts, no cloud, no codes to type to find each other.
 
+**[Download for Windows](https://github.com/sparky-ai-code/beside/releases/latest)**
+
+![Beside connected to a friend](docs/beside.png)
+
 1. Both of you open Beside. You appear on each other's screen.
 2. Click your friend and press **Connect**. Compare the six-digit code on both screens. Your friend presses **Accept**, you press **Codes match**.
 3. Drop files on your friend's screen, or use the buttons. Your friend sees every name, the size and their free space, and accepts or declines.
