@@ -137,7 +137,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ci/android/sign_apk.sh "${{ steps.build.outputs.apk }}" beside-android.apk
+        run: bash ci/android/sign_apk.sh "${{ steps.build.outputs.apk }}" beside-android.apk
       - name: No debug hooks in a release build
         run: python3 ci/android/check_release.py beside-android.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
