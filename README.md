@@ -37,7 +37,7 @@ Received files go to **Download/Beside**, where Files and Gallery show them. Tra
 - **Your key** is kept in the app's private storage and is excluded from cloud backup and device-to-device transfer. Like on Windows, anything that can read the app's data can read the key.
 - **Discovery** needs Nearby devices (Android 13+) and, while visible, holds Wi-Fi multicast open. Beside makes no location requests.
 - **Friends' keys, pairing, name cleaning, size limits and the accept-first rule** work exactly as on Windows.
-- **Test-only hooks** (a peer address and a file list, read from launch extras) exist only in debug builds. Release builds are checked in CI for them.
+- **Test-only hooks** (a peer address, and a file list the tests write into the app's private folder) exist only in debug builds. Release builds are checked in CI for them.
 - **Not tested yet:** real phones; Android 7.0 and everything beyond the quick check below are covered only by the manual workflow (see the next section).
 
 **Friends can't see you?** Allow Beside for private networks when Windows Firewall asks, or in Windows Security → Firewall → Allow an app.
@@ -95,5 +95,5 @@ pnpm tauri android build --apk --target aarch64 armv7 x86_64
 - **By hand (`Extra tests` workflow):** two desktop peers finding each other on one network; the full emulator suite on Android 14 and Android 7.0: several files, a folder, decline, cancel, a dropped connection that resumes, leaving the app mid-transfer, and relaunching with the friend remembered. The scripts are in `ci/`.
 - **Not tested:** real phones, the Share menu tapped by a person, the system pickers, Wi-Fi changes on a phone, arm64 and armv7 behaviour at run time, and the "from the internet" tag (Android has none).
 
-CI does exactly this in `.github/actions/android-project`, then signs the release APK (with the release key if its secrets are set, otherwise with the standard Android debug key) and runs the emulator tests in `ci/android/e2e.py`. `ci/discovery_test.py` runs two desktop peers built from the same code.
+CI does exactly this in `.github/actions/android-project`, then signs the APK with the standard Android debug key, which CI needs only to test the build. The release APK is signed by the maintainer. CI runs the emulator tests in `ci/android/e2e.py`. `ci/discovery_test.py` runs two desktop peers built from the same code.
 

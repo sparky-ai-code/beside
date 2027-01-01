@@ -1,6 +1,6 @@
 {
   "productName": "Beside",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "local.beside.desktop",
   "build": {
     "beforeBuildCommand": "node scripts/build-ui.mjs",
