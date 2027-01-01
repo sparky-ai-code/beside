@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The app's background (--ground in styles.css), shown behind the system bars. -->
+    <!-- The app's background (the ground colour in styles.css), shown behind the system bars. -->
     <color name="beside_ground">#EEF1F6</color>
 </resources>
