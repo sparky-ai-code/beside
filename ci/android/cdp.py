@@ -26,8 +26,10 @@ class WebView:
         self.ws = None
         self.next_id = 0
 
-    def connect(self, timeout=90):
+    def connect(self, timeout=180):
+        """Attaches to the app's page. The page appears only once the WebView has loaded, so this keeps trying."""
         deadline = time.time() + timeout
+        last = "no process yet"
         while time.time() < deadline:
             pid = adb(self.serial, "shell", "pidof", self.package, check=False).stdout.decode().strip()
             if pid:
@@ -36,12 +38,20 @@ class WebView:
                 if target in names:
                     adb(self.serial, "forward", "--remove", f"tcp:{self.port}", check=False)
                     adb(self.serial, "forward", f"tcp:{self.port}", f"localabstract:{target}")
-                    pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json", timeout=10))
-                    page = next(p for p in pages if p.get("webSocketDebuggerUrl"))
-                    self.ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30)
-                    return
+                    try:
+                        pages = json.load(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json", timeout=10))
+                    except OSError as problem:
+                        pages = []
+                        last = f"DevTools did not answer: {problem}"
+                    page = next((p for p in pages if p.get("webSocketDebuggerUrl")), None)
+                    if page is not None:
+                        self.ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30)
+                        return
+                    last = f"no page yet: {[p.get('url') for p in pages]}"
+                else:
+                    last = "the WebView has no DevTools socket yet"
             time.sleep(1)
-        raise AssertionError("the app's WebView never opened its DevTools socket")
+        raise AssertionError(f"the app's WebView never showed a page ({last})")
 
     def _call(self, method, params=None):
         self.next_id += 1
