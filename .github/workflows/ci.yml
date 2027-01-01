@@ -16,9 +16,9 @@ env:
   RUST_TOOLCHAIN: 1.97.0
   NODE_VERSION: "22"
   PNPM_VERSION: "10.14.0"
-  NDK_VERSION: "27.2.12479018"
+  NDK_VERSION: "27.3.13750724"
   ANDROID_BUILD_TOOLS: "37.0.0"
-  ANDROID_PLATFORM: "android-37"
+  ANDROID_PLATFORM: "android-37"  # the runner has android-37.0; linked below
 
 jobs:
   desktop-tests:

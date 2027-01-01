@@ -80,7 +80,7 @@ Two copies on one PC, for trying it out: `beside.exe --profile a` and `beside.ex
 
 ### Android
 
-Needs JDK 17, Android SDK platform 37 with build-tools 37.0.0, NDK 27.2.12479018 and the Rust targets `aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+Needs JDK 17, Android SDK platform 37 with build-tools 37.0.0, NDK 27.3.13750724 and the Rust targets `aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
 
 ```
 pnpm install

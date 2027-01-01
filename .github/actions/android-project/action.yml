@@ -21,9 +21,14 @@ runs:
     - name: Android SDK and NDK (the runner's preinstalled SDK)
       shell: bash
       run: |
-        sdkmanager="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager"
-        yes | "$sdkmanager" --licenses > /dev/null || true
-        "$sdkmanager" --install "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${NDK_VERSION}"
+        # The runner ships platform android-37.0, build-tools 37.0.0 and NDK 27.3. Gradle looks
+        # for android-37, so it is linked to the installed 37.0 platform.
+        platform_dir="$ANDROID_HOME/platforms/${ANDROID_PLATFORM}"
+        if [ ! -d "$platform_dir" ]; then
+          ln -s "$ANDROID_HOME/platforms/${ANDROID_PLATFORM}.0" "$platform_dir"
+        fi
+        ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/ndk"
+        test -d "$ANDROID_HOME/ndk/${NDK_VERSION}"
         echo "NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
     - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
       with:
