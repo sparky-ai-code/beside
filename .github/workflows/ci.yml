@@ -156,6 +156,8 @@ jobs:
         with:
           debug: "true"
           targets: x86_64
+      - name: The debug build has the test-only hooks
+        run: python3 ci/android/check_release.py beside-debug.apk --expect-debug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: beside-debug-apk
