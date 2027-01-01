@@ -86,6 +86,11 @@ struct PeerExtra {
 }
 
 #[derive(Deserialize)]
+struct Device {
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Granted {
     granted: bool,
 }
@@ -150,6 +155,11 @@ pub fn startup() {
     std::thread::spawn(|| {
         let _ = call::<Value>("cleanupPending", json!({}));
     });
+}
+
+/// The phone's model, which friends see as this device's name.
+pub fn device_name() -> Option<String> {
+    call::<Device>("deviceName", json!({})).ok()?.name.filter(|n| !n.trim().is_empty())
 }
 
 /// Asks for the permissions Beside needs on this Android version. `true` when granted.

@@ -367,9 +367,9 @@ function emptyStage(s: Snapshot): HTMLElement {
       : h(
           "ul",
           {},
-          h("li", {}, "Beside is open on your friend's computer"),
+          h("li", {}, isAndroid ? "Beside is open on your friend's phone or computer" : "Beside is open on your friend's computer"),
           h("li", {}, "You're both on the same Wi-Fi or cable network"),
-          h("li", {}, "Visible on this network is on, on both computers"),
+          h("li", {}, isAndroid ? "Visible on this network is on, on both devices" : "Visible on this network is on, on both computers"),
         ),
     s.online &&
       h("p", { class: "quiet" }, "If others can't see you, allow Beside for private networks in Windows Firewall."),
@@ -465,8 +465,8 @@ function offerDialog(t: Transfer): Child[] {
           "p",
           { class: "alert" },
           t.risky === 1
-            ? "1 item is a program or script. It can harm your PC. Accept only if you expected this."
-            : `${t.risky} items are programs or scripts. They can harm your PC. Accept only if you expected them.`,
+            ? `1 item is a program or script. It can harm your ${isAndroid ? "phone" : "PC"}. Accept only if you expected this.`
+            : `${t.risky} items are programs or scripts. They can harm your ${isAndroid ? "phone" : "PC"}. Accept only if you expected them.`,
         )
       : false,
     h(

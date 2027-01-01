@@ -690,7 +690,11 @@ impl Link<'_> {
             .map_err(|e| format!("Couldn't make the Beside folder: {e}"))
             .and_then(|()| {
                 if total.saturating_add(files::SPARE_SPACE) > files::free_space(&root) {
-                    return Err("There isn't enough free space on this PC.".into());
+                    #[cfg(target_os = "android")]
+                    let where_ = "phone";
+                    #[cfg(not(target_os = "android"))]
+                    let where_ = "PC";
+                    return Err(format!("There isn't enough free space on this {where_}."));
                 }
                 Inbound::new(id, files, root).map_err(|e| format!("Couldn't save there: {e}"))
             });

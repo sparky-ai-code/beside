@@ -25,6 +25,30 @@ use crate::{
 const KEPT_TRANSFERS: usize = 30;
 const MAX_PEERS: usize = 64;
 
+/// What this device is called to friends: the computer name on Windows, the phone's model on Android.
+fn this_device_name() -> String {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::device_name().unwrap_or_else(|| "Android phone".into())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".into())
+    }
+}
+
+/// The name shown until the person changes it.
+fn default_name() -> String {
+    #[cfg(target_os = "android")]
+    {
+        this_device_name()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::env::var("USERNAME").unwrap_or_else(|_| "Someone".into())
+    }
+}
+
 pub struct Peer {
     pub name: String,
     pub computer: String,
@@ -268,9 +292,9 @@ impl Core {
     pub fn new(dir: PathBuf, downloads: PathBuf, preferred_port: u16) -> io::Result<Arc<Core>> {
         let identity = Identity::load_or_create(&dir)?;
         let mut store = Store::load(&dir);
-        let computer = clean_label(&std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".into()), NAME_MAX);
+        let computer = clean_label(&this_device_name(), NAME_MAX);
         if store.name.is_empty() {
-            store.name = clean_label(&std::env::var("USERNAME").unwrap_or_else(|_| "Someone".into()), NAME_MAX);
+            store.name = clean_label(&default_name(), NAME_MAX);
         }
         Ok(Arc::new(Core {
             dir,

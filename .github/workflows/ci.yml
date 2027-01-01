@@ -128,13 +128,14 @@ jobs:
           targets: aarch64 armv7 x86_64
       - name: Sign with the standard Android debug key (the release is signed by the maintainer)
         run: bash ci/android/sign_apk.sh "${{ steps.build.outputs.apk }}" beside-android.apk
-      - name: The APK has the version from package.json
+      - name: The APK has the version from package.json and targets SDK 36
         shell: bash
         run: |
           expected=$(node -p "require('./package.json').version")
-          info=$("$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt2" dump badging beside-android.apk | grep '^package:')
-          echo "$info"
-          echo "$info" | grep -q "versionName='$expected'" || { echo "versionName is not $expected"; exit 1; }
+          badging=$("$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt2" dump badging beside-android.apk)
+          echo "$badging" | grep '^package:'
+          echo "$badging" | grep "targetSdkVersion:'36'" || { echo "targetSdkVersion is not 36"; exit 1; }
+          echo "$badging" | grep -q "versionName='$expected'" || { echo "versionName is not $expected"; exit 1; }
       - name: No test code in a release build
         run: python3 ci/android/check_release.py beside-android.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

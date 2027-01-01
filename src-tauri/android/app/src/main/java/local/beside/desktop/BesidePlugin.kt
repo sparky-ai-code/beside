@@ -17,7 +17,6 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.system.Os
-import android.util.Log
 import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
@@ -91,7 +90,6 @@ class BesidePlugin(private val activity: Activity) : Plugin(activity) {
     fun pick(invoke: Invoke) {
         // Debug builds can name the files instead, so the emulator tests need no picker.
         val named = debugHook("picks") as? String
-        Log.i("BesideDebug", "pick: named=$named intent=${activity.intent}")
         if (named != null) {
             val out = JSONArray()
             try {
@@ -502,8 +500,13 @@ class BesidePlugin(private val activity: Activity) : Plugin(activity) {
     private fun debugHook(name: String): Any? = try {
         Class.forName("local.beside.desktop.DebugPeer").getMethod(name, Activity::class.java).invoke(null, activity)
     } catch (e: ReflectiveOperationException) {
-        Log.i("BesideDebug", "debug hook $name not available: $e")
         null
+    }
+
+    /** The phone's model, which friends see as this device's name. */
+    @Command
+    fun deviceName(invoke: Invoke) {
+        invoke.resolve(JSObject().put("name", Build.MODEL))
     }
 
     // ------------------------------------------------------------ permissions

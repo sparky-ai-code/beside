@@ -66,6 +66,13 @@ runs:
         project_dir=${manifest%/app/src/main/AndroidManifest.xml}
         echo "overlay into $project_dir"
         cp -R src-tauri/android/. "$project_dir/"
+    - name: Target SDK 36 (Android 17 blocks local network access for apps that target 37)
+      shell: bash
+      run: |
+        gradle=$(find src-tauri/gen/android -path '*/app/build.gradle.kts' | head -1)
+        sed -i 's/targetSdk = 37/targetSdk = 36/' "$gradle"
+        grep -q 'targetSdk = 36' "$gradle" || { echo "targetSdk was not set to 36 in $gradle"; exit 1; }
+        echo "set targetSdk = 36 in $gradle"
     - name: Build
       shell: bash
       env:

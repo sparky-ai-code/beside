@@ -25,6 +25,7 @@ class WebView:
         self.socket = None
         self.ws = None
         self.next_id = 0
+        self.blank_since = None
 
     def connect(self, timeout=180):
         """Attaches to the app's page. The page appears only once the WebView has loaded, so this keeps trying."""
@@ -78,7 +79,31 @@ class WebView:
         return result.get("result", {}).get("value")
 
     def text(self):
-        return self.eval("document.body ? document.body.innerText : ''") or ""
+        """The visible text. If it stays empty for a few seconds, the attached page was probably replaced,
+        so the driver attaches to the app's current page again."""
+        try:
+            value = self.eval("document.body ? document.body.innerText : ''") or ""
+        except Exception:
+            value = ""
+        if value.strip():
+            self.blank_since = None
+            return value
+        if self.blank_since is None:
+            self.blank_since = time.time()
+        elif time.time() - self.blank_since > 5:
+            self.blank_since = None
+            self.reconnect()
+            value = self.eval("document.body ? document.body.innerText : ''") or ""
+        return value
+
+    def reconnect(self):
+        if self.ws is not None:
+            try:
+                self.ws.close()
+            except Exception:
+                pass
+            self.ws = None
+        self.connect(timeout=60)
 
     def wait_text(self, words, timeout=60):
         deadline = time.time() + timeout
