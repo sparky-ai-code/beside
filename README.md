@@ -15,7 +15,7 @@ Received files go to `Downloads\Beside`. Friends you have paired with reconnect 
 
 ## Install on Android
 
-Beside is not on Google Play. Every pull request's CI run builds the app: open the run on GitHub, then download the **Beside-android** artifact. Unzip it and open the APK on the phone. Android asks you to allow installs from this source once.
+Beside is not on Google Play. Download the APK from the [latest release](https://github.com/sparky-ai-code/beside/releases/latest) on the phone and open it. Android asks you to allow installs from this source once.
 
 - **Lowest version:** Android 7.0 (API 24), the oldest supported. Only Android 14 runs in the required checks; Android 7.0 runs in the manual suite.
 - **Architectures:** arm64-v8a and armeabi-v7a for phones, x86_64 for emulators.
