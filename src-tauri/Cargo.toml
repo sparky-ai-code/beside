@@ -1,8 +1,20 @@
 [package]
 name = "beside"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Send files to a friend on the same network"
+
+[lib]
+name = "beside_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "beside"
+path = "src/main.rs"
+
+[[bin]]
+name = "beside-peer"
+path = "src/bin/peer.rs"
 
 [build-dependencies]
 tauri-build = { version = "2.8.0", features = [] }
@@ -17,6 +29,8 @@ rustls = { version = "0.23.42", default-features = false, features = ["ring", "s
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["ring"] }
 ring = "0.17.14"
 socket2 = "0.6.5"
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
   "Win32_NetworkManagement_IpHelper",
@@ -28,6 +42,9 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

@@ -71,6 +71,11 @@ let state: Snapshot | null = null;
 let selected: string | null = null;
 let renaming = false;
 let shownDialog = "";
+// Android shows one screen at a time: the friends list, or one friend's screen.
+let isAndroid = false;
+let view: "list" | "friend" = "list";
+// Files handed to Beside from Android's Share menu, waiting for a friend.
+let sharedCount = 0;
 const fileLists = new Map<string, FileRow[] | null>();
 const thumbs = new Map<string, string>();
 
@@ -240,7 +245,15 @@ function screenContents(s: Snapshot, p: Peer): Child[] {
   if (p.connected) {
     return [
       ...title,
-      h("p", { class: "say" }, s.dragging ? `Let go to send to ${p.name}` : "Drop files or folders here"),
+      h(
+        "p",
+        { class: "say" },
+        isAndroid
+          ? "Send files, photos or a folder with the buttons"
+          : s.dragging
+            ? `Let go to send to ${p.name}`
+            : "Drop files or folders here",
+      ),
       h(
         "div",
         { class: "row" },
@@ -248,6 +261,13 @@ function screenContents(s: Snapshot, p: Peer): Child[] {
         button("Send photos", "photos", p.id),
         button("Send a folder", "folder", p.id),
       ),
+      isAndroid && sharedCount > 0
+        ? h(
+            "div",
+            { class: "row" },
+            button(`Send the ${plural(sharedCount, "shared file")} to ${p.name}`, "send_shared", p.id, "primary"),
+          )
+        : false,
     ];
   }
   if (pair?.stage === "connecting") {
@@ -347,9 +367,9 @@ function emptyStage(s: Snapshot): HTMLElement {
       : h(
           "ul",
           {},
-          h("li", {}, "Beside is open on your friend's computer"),
+          h("li", {}, isAndroid ? "Beside is open on your friend's phone or computer" : "Beside is open on your friend's computer"),
           h("li", {}, "You're both on the same Wi-Fi or cable network"),
-          h("li", {}, "Visible on this network is on, on both computers"),
+          h("li", {}, isAndroid ? "Visible on this network is on, on both devices" : "Visible on this network is on, on both computers"),
         ),
     s.online &&
       h("p", { class: "quiet" }, "If others can't see you, allow Beside for private networks in Windows Firewall."),
@@ -359,12 +379,19 @@ function emptyStage(s: Snapshot): HTMLElement {
 function stage(s: Snapshot): HTMLElement {
   const p = s.peers.find((x) => x.id === selected);
   const hidden = !s.visible && h("p", { class: "banner" }, "You're hidden. Others can't find you until you turn Visible on.");
-  if (!p) return h("main", {}, hidden, emptyStage(s));
+  const back = isAndroid ? h("div", { class: "topbar" }, button("← Friends", "back", "", "link")) : false;
+  const waiting =
+    sharedCount > 0 && !p?.connected
+      ? h("p", { class: "banner" }, `${plural(sharedCount, "file")} from Share wait${sharedCount === 1 ? "s" : ""}. Connect to a friend, then send them.`)
+      : false;
+  if (!p) return h("main", {}, back, hidden, waiting, emptyStage(s));
   const list = s.transfers.filter((t) => t.peer === p.id).reverse();
   return h(
     "main",
     {},
+    back,
     hidden,
+    waiting,
     h(
       "section",
       {
@@ -438,8 +465,8 @@ function offerDialog(t: Transfer): Child[] {
           "p",
           { class: "alert" },
           t.risky === 1
-            ? "1 item is a program or script. It can harm your PC. Accept only if you expected this."
-            : `${t.risky} items are programs or scripts. They can harm your PC. Accept only if you expected them.`,
+            ? `1 item is a program or script. It can harm your ${isAndroid ? "phone" : "PC"}. Accept only if you expected this.`
+            : `${t.risky} items are programs or scripts. They can harm your ${isAndroid ? "phone" : "PC"}. Accept only if you expected them.`,
         )
       : false,
     h(
@@ -455,7 +482,7 @@ function offerDialog(t: Transfer): Child[] {
         ),
       ),
     ),
-    h("p", { class: "quiet" }, "Saved to Downloads\\Beside. Nothing is opened for you."),
+    h("p", { class: "quiet" }, isAndroid ? "Saved to Download/Beside. Nothing is opened for you." : "Saved to Downloads\\Beside. Nothing is opened for you."),
     h(
       "div",
       { class: "row end" },
@@ -504,13 +531,32 @@ function loadThumbs(s: Snapshot): void {
   }
 }
 
+/** Asks for the permissions newer Android versions need, and says plainly what happens if refused. */
+async function askPermissions(): Promise<void> {
+  if (!isAndroid) return;
+  const granted = await invoke<boolean>("ask_permissions");
+  if (!granted)
+    notice("Beside needs permission to find friends on this Wi-Fi. Allow it in Settings → Apps → Beside → Permissions.");
+}
+
+/** Files waiting from Android's Share menu. */
+async function refreshShared(): Promise<void> {
+  if (!isAndroid) return;
+  sharedCount = await invoke<number>("shared_count");
+  render();
+}
+
 function render(): void {
   const s = state;
   if (!s) return;
   if (!s.peers.some((p) => p.id === selected)) selected = s.peers[0]?.id ?? null;
   // Follow whoever just connected or is mid-pairing with us.
   const busy = s.peers.find((p) => p.pairing?.stage === "confirming");
-  if (busy) selected = busy.id;
+  if (busy) {
+    selected = busy.id;
+    if (isAndroid) view = "friend";
+  }
+  document.documentElement.classList.toggle("in-friend", isAndroid && view === "friend");
   if (selected !== reportedActive) {
     reportedActive = selected;
     void invoke("set_active", { id: selected });
@@ -546,6 +592,22 @@ function notice(text: string): void {
 const actions: Record<string, (id: string) => Promise<unknown> | void> = {
   select: (id) => {
     selected = id;
+    if (isAndroid && view !== "friend") {
+      view = "friend";
+      history.pushState({ view: "friend" }, "");
+    }
+    render();
+  },
+  back: () => {
+    if (history.state?.view === "friend") history.back();
+    else {
+      view = "list";
+      render();
+    }
+  },
+  send_shared: async (id) => {
+    await invoke("send_shared", { id });
+    sharedCount = 0;
     render();
   },
   connect: (id) => invoke("connect", { id }),
@@ -563,7 +625,11 @@ const actions: Record<string, (id: string) => Promise<unknown> | void> = {
   cancel: (id) => invoke("cancel_transfer", { id }),
   clear: (id) => invoke("clear_transfer", { id }),
   open: (id) => invoke("open_folder", { id }),
-  visible: () => invoke("set_visible", { visible: !state?.visible }),
+  visible: async () => {
+    const turningOn = !state?.visible;
+    await invoke("set_visible", { visible: turningOn });
+    if (turningOn) await askPermissions();
+  },
   rename: () => {
     renaming = true;
     render();
@@ -595,12 +661,38 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 
+// Android's Back button goes back through the screens it has pushed.
+window.addEventListener("popstate", () => {
+  if (!isAndroid) return;
+  view = history.state?.view === "friend" ? "friend" : "list";
+  render();
+});
+
+// A field under the on-screen keyboard is brought into view, so it is never hidden.
+document.addEventListener("focusin", (event) => {
+  const target = event.target as HTMLElement;
+  if (isAndroid && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    setTimeout(() => target.scrollIntoView({ block: "center" }), 300);
+  }
+});
+
+// Files may be shared into Beside while it is in the background.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void refreshShared();
+});
+
 await listen<Snapshot>("state", (event) => {
   state = event.payload;
   render();
 });
 await listen<string>("notice", (event) => notice(event.payload));
+isAndroid = (await invoke<string>("platform")) === "android";
+document.documentElement.classList.toggle("android", isAndroid);
 state = await invoke<Snapshot>("snapshot");
 render();
+if (isAndroid) {
+  await refreshShared();
+  if (state?.visible) await askPermissions();
+}
 
 export {};

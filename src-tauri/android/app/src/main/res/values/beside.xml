@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="beside_label">Beside</string>
+    <style name="BesideTheme" parent="Theme.Material3.DayNight.NoActionBar" />
+</resources>

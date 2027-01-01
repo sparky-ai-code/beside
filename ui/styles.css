@@ -245,3 +245,45 @@ progress::-webkit-progress-value { background: var(--accent); }
 
 #notice { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: 90vw; background: var(--ink); color: var(--ground); border-radius: 8px; padding: 10px 16px; }
 #notice:empty { display: none; }
+
+/* ---------------------------------------------------------------- Android (phone)
+   One screen at a time: the friends list, or one friend's screen with a Back button.
+   Only pages marked `android` get this; the Windows layout is unchanged. */
+.topbar { display: none; }
+html.android body { -webkit-tap-highlight-color: transparent; }
+html.android button, html.android input { min-height: 48px; font-size: 16px; }
+html.android button.link { min-width: 48px; }
+html.android .shell { grid-template-columns: 1fr; height: 100dvh; }
+html.android aside {
+  border-right: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+html.android .peer { min-height: 56px; }
+html.android .switch { min-height: 48px; font-size: 16px; }
+html.android .topbar {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 600px;
+  padding-top: env(safe-area-inset-top);
+}
+html.android .topbar button { color: var(--ink); font-weight: 600; }
+html.android main {
+  padding: 12px max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+html.android .screen { min-height: 240px; padding: 20px 14px; border-width: 6px; border-radius: 16px; }
+html.android .screen h2 { font-size: 28px; }
+html.android .lit .say { font-size: 18px; }
+html.android .code { font-size: 40px; }
+html.android .row button { flex: 1 1 auto; }
+html.android .ask { width: 100%; border-radius: 16px 16px 0 0; align-self: flex-end; padding: 18px 16px max(18px, env(safe-area-inset-bottom)); }
+html.android .veil { place-items: end center; padding: 0; }
+html.android .files { max-height: 36vh; }
+html.android .transfer .row button { min-height: 48px; }
+html.android #notice { bottom: max(18px, env(safe-area-inset-bottom)); width: calc(100% - 32px); max-width: none; text-align: center; }
+html.android.in-friend aside { display: none; }
+html.android:not(.in-friend) main { display: none; }
+html.android:not(.in-friend) .shell { grid-template-columns: 1fr; }
+html.android .peers { padding: 3px 0; }
+html.android .blocked { padding: 0; }
+html.android .switch { justify-content: flex-start; }

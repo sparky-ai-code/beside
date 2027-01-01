@@ -686,11 +686,15 @@ impl Link<'_> {
             return finish(self.core, id, Status::Declined, None);
         }
         let total: u64 = files.iter().map(|f| f.size).sum();
-        let prepared = std::fs::create_dir_all(&root)
+        let prepared = files::prepare_root(&root)
             .map_err(|e| format!("Couldn't make the Beside folder: {e}"))
             .and_then(|()| {
                 if total.saturating_add(files::SPARE_SPACE) > files::free_space(&root) {
-                    return Err("There isn't enough free space on this PC.".into());
+                    #[cfg(target_os = "android")]
+                    let where_ = "phone";
+                    #[cfg(not(target_os = "android"))]
+                    let where_ = "PC";
+                    return Err(format!("There isn't enough free space on this {where_}."));
                 }
                 Inbound::new(id, files, root).map_err(|e| format!("Couldn't save there: {e}"))
             });
@@ -821,7 +825,7 @@ impl Link<'_> {
         }
     }
 
-    fn tick(&self) {
+    fn tick(&mut self) {
         if let Some(s) = self.sending.as_ref().filter(|s| s.running) {
             let done = s.already + s.sent.load(Ordering::Relaxed);
             set(self.core, s.key, |t| {
@@ -838,9 +842,42 @@ impl Link<'_> {
                 t.current = current;
             });
         }
+        #[cfg(target_os = "android")]
+        {
+            self.notify();
+            // The notification's Cancel button asks for the transfer it was started for.
+            if let Some(id) = crate::android::take_cancel() {
+                self.core.cancel_transfer(&id);
+            }
+        }
+    }
+
+    /// Keeps the Android foreground notification in step with the transfer running now.
+    #[cfg(target_os = "android")]
+    fn notify(&self) {
+        let key = match (&self.sending, &self.receiving) {
+            (Some(s), _) if s.running => Some(format!("{:016x}", s.key)),
+            (_, Some(Receiving::Running(inbound))) => Some(format!("{:016x}", inbound.key)),
+            _ => None,
+        };
+        let progress = key.and_then(|id| {
+            let state = self.core.lock();
+            let t = state.transfers.iter().find(|t| t.id == id)?;
+            let percent = if t.total == 0 { -1 } else { (t.done * 100 / t.total).min(100) as i32 };
+            let way = if t.incoming { "From" } else { "To" };
+            Some(crate::android::Progress {
+                id: t.id.clone(),
+                title: t.title.clone(),
+                text: format!("{way} {} · {} of {}", self.who.name, crate::android::size_words(t.done), crate::android::size_words(t.total)),
+                percent,
+            })
+        });
+        crate::android::show_progress(progress);
     }
 
     fn end(mut self, over: &Over) {
+        #[cfg(target_os = "android")]
+        crate::android::show_progress(None);
         let broken = matches!(over, Over::Broken(_));
         if let Some(s) = self.sending.take() {
             s.stop.store(true, Ordering::Relaxed);

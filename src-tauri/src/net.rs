@@ -15,6 +15,7 @@ use tokio::{
     net::{TcpListener, UdpSocket},
     task::JoinHandle,
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     NetworkManagement::{
         IpHelper::{
@@ -34,10 +35,55 @@ const EVERY: Duration = Duration::from_secs(3);
 pub const PEER_TTL: Duration = Duration::from_secs(10);
 
 pub fn is_local(ip: IpAddr) -> bool {
-    matches!(ip, IpAddr::V4(v4) if v4.is_private() || v4.is_link_local())
+    // Debug builds on Linux and Android also accept loopback, so the emulator tests can
+    // reach a desktop peer through the emulator's host address. Release builds never do.
+    matches!(ip, IpAddr::V4(v4) if v4.is_private() || v4.is_link_local() || (cfg!(all(debug_assertions, not(windows))) && v4.is_loopback()))
 }
 
 /// Private IPv4 addresses of adapters that are up, each with its broadcast address.
+#[cfg(not(windows))]
+pub fn local_adapters() -> Vec<(Ipv4Addr, Ipv4Addr)> {
+    let mut found = Vec::new();
+    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs fills `list` with a linked list that freeifaddrs releases below.
+    if unsafe { libc::getifaddrs(&mut list) } != 0 {
+        return found;
+    }
+    let mut cursor = list;
+    while !cursor.is_null() {
+        // SAFETY: every node of the list stays valid until freeifaddrs.
+        let entry = unsafe { &*cursor };
+        let up = entry.ifa_flags & libc::IFF_UP as u32 != 0;
+        let loopback = entry.ifa_flags & libc::IFF_LOOPBACK as u32 != 0;
+        if up && !loopback && !entry.ifa_addr.is_null() && !entry.ifa_netmask.is_null() {
+            // SAFETY: the family check makes these the IPv4 structures they claim to be.
+            unsafe {
+                if (*entry.ifa_addr).sa_family as i32 == libc::AF_INET {
+                    let address = &*(entry.ifa_addr as *const libc::sockaddr_in);
+                    let mask = &*(entry.ifa_netmask as *const libc::sockaddr_in);
+                    let ip = u32::from_be(address.sin_addr.s_addr);
+                    let netmask = u32::from_be(mask.sin_addr.s_addr);
+                    let ip = Ipv4Addr::from(ip);
+                    if is_local(ip.into()) {
+                        found.push((ip, Ipv4Addr::from(u32::from(ip) | !netmask)));
+                    }
+                }
+            }
+        }
+        cursor = entry.ifa_next;
+    }
+    #[cfg(all(debug_assertions, not(windows)))]
+    {
+        // Debug builds also listen on loopback (see `is_local`).
+        found.push((Ipv4Addr::LOCALHOST, Ipv4Addr::new(127, 255, 255, 255)));
+    }
+    // SAFETY: `list` came from getifaddrs and is not used after this.
+    unsafe { libc::freeifaddrs(list) };
+    found
+}
+
+/// Private IPv4 addresses of adapters that are up, each with its broadcast address.
+#[cfg(windows)]
 pub fn local_adapters() -> Vec<(Ipv4Addr, Ipv4Addr)> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut size: u32 = 32 * 1024;
@@ -135,7 +181,14 @@ fn discovery_socket(ip: Ipv4Addr) -> io::Result<UdpSocket> {
     socket.set_reuse_address(true)?;
     socket.set_broadcast(true)?;
     socket.set_nonblocking(true)?;
-    socket.bind(&SocketAddr::from((ip, DISCOVERY_PORT)).into())?;
+    // Windows delivers broadcasts to an adapter's own address. Linux and Android only
+    // deliver them to a socket bound to the wildcard address, so they listen there.
+    #[cfg(windows)]
+    let bind = SocketAddr::from((ip, DISCOVERY_PORT));
+    #[cfg(not(windows))]
+    let bind = SocketAddr::from((Ipv4Addr::UNSPECIFIED, DISCOVERY_PORT));
+    let _ = ip;
+    socket.bind(&bind.into())?;
     UdpSocket::from_std(socket.into())
 }
 
@@ -227,6 +280,14 @@ pub async fn run(core: Arc<Core>) {
     let mut adapters: HashMap<Ipv4Addr, Adapter> = HashMap::new();
     let mut was_visible = false;
     loop {
+        #[cfg(target_os = "android")]
+        {
+            // Debug builds only (the Android side checks): lets an emulator, which blocks
+            // broadcasts, be pointed at a desktop peer. Release builds never reach this.
+            if let Some((id, address, name)) = crate::android::debug_peer() {
+                core.peer_seen(id, name, "Debug peer".into(), address);
+            }
+        }
         let present = local_adapters();
         adapters.retain(|ip, a| present.iter().any(|(p, b)| p == ip && *b == a.broadcast));
         for (ip, broadcast) in &present {
@@ -237,6 +298,12 @@ pub async fn run(core: Arc<Core>) {
             }
         }
         let visible = core.visible();
+        #[cfg(target_os = "android")]
+        {
+            if visible != was_visible {
+                crate::android::set_multicast(visible);
+            }
+        }
         for adapter in adapters.values() {
             if visible {
                 announce(&core, adapter, false).await;

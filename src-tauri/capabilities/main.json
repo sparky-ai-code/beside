@@ -21,6 +21,10 @@
     "allow-clear-transfer",
     "allow-transfer-files",
     "allow-open-folder",
-    "allow-thumbnail"
+    "allow-thumbnail",
+    "allow-platform",
+    "allow-shared-count",
+    "allow-send-shared",
+    "allow-ask-permissions"
   ]
 }

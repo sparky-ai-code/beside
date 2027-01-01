@@ -25,6 +25,30 @@ use crate::{
 const KEPT_TRANSFERS: usize = 30;
 const MAX_PEERS: usize = 64;
 
+/// What this device is called to friends: the computer name on Windows, the phone's model on Android.
+fn this_device_name() -> String {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::device_name().unwrap_or_else(|| "Android phone".into())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".into())
+    }
+}
+
+/// The name shown until the person changes it.
+fn default_name() -> String {
+    #[cfg(target_os = "android")]
+    {
+        this_device_name()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        std::env::var("USERNAME").unwrap_or_else(|_| "Someone".into())
+    }
+}
+
 pub struct Peer {
     pub name: String,
     pub computer: String,
@@ -268,9 +292,9 @@ impl Core {
     pub fn new(dir: PathBuf, downloads: PathBuf, preferred_port: u16) -> io::Result<Arc<Core>> {
         let identity = Identity::load_or_create(&dir)?;
         let mut store = Store::load(&dir);
-        let computer = clean_label(&std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".into()), NAME_MAX);
+        let computer = clean_label(&this_device_name(), NAME_MAX);
         if store.name.is_empty() {
-            store.name = clean_label(&std::env::var("USERNAME").unwrap_or_else(|_| "Someone".into()), NAME_MAX);
+            store.name = clean_label(&default_name(), NAME_MAX);
         }
         Ok(Arc::new(Core {
             dir,
@@ -488,20 +512,36 @@ impl Core {
         self.changed.notify_one();
     }
 
+    /// Checks that a friend is connected and no outgoing transfer is already running.
+    fn check_can_send(&self, peer: &str) -> Result<(), String> {
+        let state = self.lock();
+        if !state.sessions.get(peer).is_some_and(|s| s.connected) {
+            return Err("Connect to your friend first.".into());
+        }
+        if state.transfers.iter().any(|t| t.peer == peer && !t.incoming && t.status.open()) {
+            return Err("Wait for the current transfer to finish, or cancel it.".into());
+        }
+        Ok(())
+    }
+
     /// Picked or dropped paths, going to a connected friend.
     pub fn send_paths(&self, peer: &str, paths: &[PathBuf]) -> Result<(), String> {
-        let busy = "Wait for the current transfer to finish, or cancel it.";
-        {
-            let state = self.lock();
-            if !state.sessions.get(peer).is_some_and(|s| s.connected) {
-                return Err("Connect to your friend first.".into());
-            }
-            if state.transfers.iter().any(|t| t.peer == peer && !t.incoming && t.status.open()) {
-                return Err(busy.into());
-            }
+        self.check_can_send(peer)?;
+        let job = files::collect(paths)?;
+        self.queue(peer, job)
+    }
+
+    /// Files already listed by the platform (Android pickers and Share), as (address, spec).
+    pub fn send_listed(&self, peer: &str, job: Vec<(PathBuf, FileSpec)>) -> Result<(), String> {
+        self.check_can_send(peer)?;
+        self.queue(peer, job)
+    }
+
+    fn queue(&self, peer: &str, job: Vec<(PathBuf, FileSpec)>) -> Result<(), String> {
+        if job.is_empty() {
+            return Err("There are no files in there.".into());
         }
-        let job = Arc::new(files::collect(paths)?);
-        if !self.command(peer, Cmd::Send(job)) {
+        if !self.command(peer, Cmd::Send(Arc::new(job))) {
             return Err("The connection was lost.".into());
         }
         Ok(())
