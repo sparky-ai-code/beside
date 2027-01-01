@@ -55,9 +55,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
             export PATH="$ANDROID_HOME/platform-tools:$PATH"
-            quick=""
-            if [ "${{ inputs.mode }}" = "quick" ]; then quick="--quick"; fi
-            python3 ci/android/e2e.py --serial emulator-5554 --apk beside-debug.apk --peer "$PWD/peer" --out "$PWD/evidence/${{ inputs.label }}" $quick
+            python3 ci/android/e2e.py --serial emulator-5554 --apk beside-debug.apk --peer "$PWD/peer" --out "$PWD/evidence/${{ inputs.label }}" ${{ inputs.mode == 'quick' && '--quick' || '' }}
       - name: Screenshots, logcat and the peer's output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
