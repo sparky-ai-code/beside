@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -47,7 +48,8 @@ class Run:
     # ---------------------------------------------------------------- device
 
     def shell(self, *command, check=True):
-        return adb(self.serial, "shell", *command, check=check).stdout.decode(errors="replace")
+        # adb joins its arguments into one string for the device's shell, so quote each one.
+        return adb(self.serial, "shell", shlex.join(command), check=check).stdout.decode(errors="replace")
 
     def shot(self, name):
         self.shots += 1
@@ -57,10 +59,11 @@ class Run:
 
     def launch(self, pick=None):
         """Brings the app forward. Every launch carries the peer extra; a pick is sent only when given."""
-        command = ["shell", "am", "start", "-n", ACT, "--es", "beside_peer", self.peer_extra]
+        # The extras contain '|' and ',', which the device's shell would otherwise split.
+        command = ["am", "start", "-n", ACT, "--es", "beside_peer", self.peer_extra]
         if pick is not None:
             command += ["--es", "beside_pick", pick]
-        adb(self.serial, *command)
+        self.shell(*command)
 
     def screen(self):
         if self.web is None:
