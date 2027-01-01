@@ -57,13 +57,21 @@ class Run:
         with open(path, "wb") as handle:
             handle.write(subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"], check=True, capture_output=True).stdout)
 
+    def set_pick(self, paths):
+        """Names the files the next picker request returns, in a file the debug build reads."""
+        local = os.path.join(self.work, "pick.txt")
+        with open(local, "w", encoding="utf-8") as handle:
+            handle.write(",".join(paths))
+        adb(self.serial, "push", local, "/data/local/tmp/pick.txt")
+        self.shell("run-as", PKG, "mkdir", "-p", "files/beside-test")
+        self.shell("run-as", PKG, "cp", "/data/local/tmp/pick.txt", "files/beside-test/pick.txt")
+
     def launch(self, pick=None):
-        """Brings the app forward. Every launch carries the peer extra; a pick is sent only when given."""
-        # The extras contain '|' and ',', which the device's shell would otherwise split.
-        command = ["am", "start", "-n", ACT, "--es", "beside_peer", self.peer_extra]
+        """Brings the app forward. Every launch carries the peer extra; a pick list is written when given."""
         if pick is not None:
-            command += ["--es", "beside_pick", pick]
-        self.shell(*command)
+            self.set_pick(pick.split(","))
+        # The peer extra contains '|', which the device's shell would otherwise split.
+        self.shell("am", "start", "-n", ACT, "--es", "beside_peer", self.peer_extra)
 
     def screen(self):
         if self.web is None:

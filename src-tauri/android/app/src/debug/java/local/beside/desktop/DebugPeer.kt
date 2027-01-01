@@ -1,6 +1,7 @@
 package local.beside.desktop
 
 import android.app.Activity
+import java.io.File
 
 /**
  * Debug builds only. The automated emulator tests use it to point Beside at a desktop
@@ -12,7 +13,10 @@ object DebugPeer {
     @JvmStatic
     fun peer(activity: Activity): String? = activity.intent?.getStringExtra("beside_peer")
 
-    /** Comma-separated paths from the launch extra `beside_pick`, used instead of the picker. */
+    /** Comma-separated paths from the test's file `beside-test/pick.txt` in the app's private folder. */
     @JvmStatic
-    fun picks(activity: Activity): String? = activity.intent?.getStringExtra("beside_pick")
+    fun picks(activity: Activity): String? {
+        val file = File(activity.filesDir, "beside-test/pick.txt")
+        return if (file.isFile) file.readText().trim() else null
+    }
 }

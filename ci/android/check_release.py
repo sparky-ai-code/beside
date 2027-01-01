@@ -10,7 +10,7 @@ import zipfile
 # The class itself, by its dex type descriptor. The plugin's reflective lookup mentions the
 # name as plain text, which is harmless: with the class absent, the lookup finds nothing.
 DEBUG_CLASS = b"Llocal/beside/desktop/DebugPeer;"
-BANNED = [b"beside_peer", b"beside_pick", DEBUG_CLASS]
+BANNED = [b"beside_peer", DEBUG_CLASS]
 
 
 def main(path, expect_debug=False):
