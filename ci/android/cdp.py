@@ -43,9 +43,13 @@ class WebView:
                     except OSError as problem:
                         pages = []
                         last = f"DevTools did not answer: {problem}"
-                    page = next((p for p in pages if p.get("webSocketDebuggerUrl")), None)
+                    # Prefer the app's own page (Tauri serves it from tauri.localhost) over splash or blank targets.
+                    pages = [p for p in pages if p.get("webSocketDebuggerUrl") and p.get("type") == "page"]
+                    own = [p for p in pages if "tauri" in p.get("url", "") or "localhost" in p.get("url", "")]
+                    page = (own or [None])[0]
                     if page is not None:
                         self.ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30, suppress_origin=True)
+                        print(f"attached to {page.get('url')}", flush=True)
                         return
                     last = f"no page yet: {[p.get('url') for p in pages]}"
                 else:
@@ -74,7 +78,7 @@ class WebView:
         return result.get("result", {}).get("value")
 
     def text(self):
-        return self.eval("document.body.innerText") or ""
+        return self.eval("document.body ? document.body.innerText : ''") or ""
 
     def wait_text(self, words, timeout=60):
         deadline = time.time() + timeout
