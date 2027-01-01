@@ -7,7 +7,10 @@ in any file of the APK. Usage: check_release.py <apk>
 import sys
 import zipfile
 
-BANNED = [b"beside_peer", b"beside_pick", b"local/beside/desktop/DebugPeer", b"DebugPeer"]
+# The class itself, by its dex type descriptor. The plugin's reflective lookup mentions the
+# name as plain text, which is harmless: with the class absent, the lookup finds nothing.
+DEBUG_CLASS = b"Llocal/beside/desktop/DebugPeer;"
+BANNED = [b"beside_peer", b"beside_pick", DEBUG_CLASS]
 
 
 def main(path, expect_debug=False):
@@ -20,7 +23,7 @@ def main(path, expect_debug=False):
             for needle in BANNED:
                 if needle in data:
                     if expect_debug:
-                        found = found or needle == b"DebugPeer"
+                        found = found or needle == DEBUG_CLASS
                         continue
                     problems.append(f"{name} contains {needle.decode()}")
         manifest = apk.read("AndroidManifest.xml")
