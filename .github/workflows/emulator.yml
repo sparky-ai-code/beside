@@ -9,6 +9,11 @@ on:
       label:
         required: true
         type: string
+      mode:
+        description: "quick: pair and one file each way. full: every scenario."
+        required: false
+        type: string
+        default: full
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
   emulator:
     name: Emulator API ${{ inputs.api-level }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.mode == 'quick' && 20 || 90 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -50,7 +55,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
             export PATH="$ANDROID_HOME/platform-tools:$PATH"
-            python3 ci/android/e2e.py --serial emulator-5554 --apk beside-debug.apk --peer "$PWD/peer" --out "$PWD/evidence/${{ inputs.label }}"
+            quick=""
+            if [ "${{ inputs.mode }}" = "quick" ]; then quick="--quick"; fi
+            python3 ci/android/e2e.py --serial emulator-5554 --apk beside-debug.apk --peer "$PWD/peer" --out "$PWD/evidence/${{ inputs.label }}" $quick
       - name: Screenshots, logcat and the peer's output
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -151,6 +151,12 @@ class Run:
             assert match, f"{relative} was not saved; saved: {saved}"
             check_same(original, match)
 
+    def one_from_phone(self):
+        local, device = self.push_test_file("one.bin", 2 * 1024 * 1024)
+        saved = self.send_from_phone([device])
+        self.verify_received(saved, {"one.bin": local})
+        self.shot("sent-one")
+
     def files_from_phone(self):
         small = []
         for index in range(3):
@@ -305,6 +311,7 @@ def main():
     parser.add_argument("--apk", required=True)
     parser.add_argument("--peer", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--quick", action="store_true", help="pair, one file each way, no crash (the required check)")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="beside-e2e-")
@@ -322,6 +329,14 @@ def main():
         run.launch()
         run.shot("launched")
         steps.append(("pair", run.pair))
+        if args.quick:
+            steps.append(("phone sends one file", run.one_from_phone))
+            steps.append(("peer sends a file to the phone", run.file_to_phone))
+            for name, step in steps:
+                print(f"STEP {name}", flush=True)
+                step()
+            print("QUICK CHECK PASSED", flush=True)
+            return
         steps.append(("phone sends one file", run.files_from_phone))
         steps.append(("phone sends a folder", run.folder_from_phone))
         steps.append(("peer sends a file to the phone", run.file_to_phone))

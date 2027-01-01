@@ -82,8 +82,8 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
-  desktop-peers:
-    name: Two desktop peers find each other (Linux)
+  peer-build:
+    name: Desktop peer for the emulator test (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -109,11 +109,7 @@ jobs:
       - run: pnpm ui
       - name: Build the peer (same code as the app, no window)
         run: cargo build --manifest-path src-tauri/Cargo.toml --bin beside-peer
-      - name: Two peers on one network
-        run: python3 ci/discovery_test.py src-tauri/target/debug/beside-peer
-      - name: Keep the peer for the emulator tests
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: beside-peer-linux
           path: src-tauri/target/debug/beside-peer
@@ -138,7 +134,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash ci/android/sign_apk.sh "${{ steps.build.outputs.apk }}" beside-android.apk
-      - name: No debug hooks in a release build
+      - name: No test code in a release build
         run: python3 ci/android/check_release.py beside-android.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -147,7 +143,7 @@ jobs:
           if-no-files-found: error
 
   android-debug-apk:
-    name: Android APK (debug, for the emulator tests)
+    name: Android APK (debug, for the emulator test)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -156,7 +152,7 @@ jobs:
         with:
           debug: "true"
           targets: x86_64
-      - name: The debug build has the test-only hooks
+      - name: The debug build has the test hooks
         run: python3 ci/android/check_release.py beside-debug.apk --expect-debug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -165,21 +161,12 @@ jobs:
           if-no-files-found: error
 
   emulator-api34:
-    name: Android 14 emulator (API 34)
-    needs: [android-debug-apk, desktop-peers]
+    name: "Android 14 emulator: pair, one file each way"
+    needs: [android-debug-apk, peer-build]
     permissions:
       contents: read
     uses: ./.github/workflows/emulator.yml
     with:
       api-level: 34
       label: api34
-
-  emulator-api24:
-    name: Android 7.0 emulator (API 24, oldest supported)
-    needs: [android-debug-apk, desktop-peers]
-    permissions:
-      contents: read
-    uses: ./.github/workflows/emulator.yml
-    with:
-      api-level: 24
-      label: api24
+      mode: quick

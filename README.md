@@ -17,7 +17,7 @@ Received files go to `Downloads\Beside`. Friends you have paired with reconnect 
 
 Beside is not on Google Play. Every pull request's CI run builds the app: open the run on GitHub, then download the **Beside-android** artifact. Unzip it and open the APK on the phone. Android asks you to allow installs from this source once.
 
-- **Lowest version:** Android 7.0 (API 24). CI tests the app on emulators running Android 7.0 and Android 14 only.
+- **Lowest version:** Android 7.0 (API 24), the oldest supported. Only Android 14 runs in the required checks; Android 7.0 runs in the manual suite.
 - **Architectures:** arm64-v8a and armeabi-v7a for phones, x86_64 for emulators.
 
 Android asks for **Nearby devices** (Android 13 and newer; used only to see friends on the Wi-Fi, never for location) and **Notifications** (to show transfer progress). Without Nearby devices friends can't see each other. Allow it in Settings → Apps → Beside → Permissions.
@@ -38,7 +38,7 @@ Received files go to **Download/Beside**, where Files and Gallery show them. Tra
 - **Discovery** needs Nearby devices (Android 13+) and, while visible, holds Wi-Fi multicast open. Beside makes no location requests.
 - **Friends' keys, pairing, name cleaning, size limits and the accept-first rule** work exactly as on Windows.
 - **Test-only hooks** (a peer address and a file list, read from launch extras) exist only in debug builds. Release builds are checked in CI for them.
-- **Not on a real phone yet:** everything here was tested on Android emulators (API 34 and API 24, x86_64). Real phones, the Share menu tapped by a person, and a Wi-Fi change on a phone were not tested.
+- **Not tested yet:** real phones; Android 7.0 and everything beyond the quick check below are covered only by the manual workflow (see the next section).
 
 **Friends can't see you?** Allow Beside for private networks when Windows Firewall asks, or in Windows Security → Firewall → Allow an app.
 
@@ -88,6 +88,12 @@ pnpm tauri android init --ci
 cp -R src-tauri/android/. src-tauri/gen/android/beside/   # Beside's manifest, activity and plugin
 pnpm tauri android build --apk --target aarch64 armv7 x86_64
 ```
+
+### What CI checks
+
+- **Every pull request (required):** Rust tests and the UI check on Windows and Linux, the Windows installer, the release APK (and that it contains no test code), and an Android 14 emulator check: pair a desktop peer, send one file each way with SHA-256 checks, and no crash.
+- **By hand (`Extra tests` workflow):** two desktop peers finding each other on one network; the full emulator suite on Android 14 and Android 7.0: several files, a folder, decline, cancel, a dropped connection that resumes, leaving the app mid-transfer, and relaunching with the friend remembered. The scripts are in `ci/`.
+- **Not tested:** real phones, the Share menu tapped by a person, the system pickers, Wi-Fi changes on a phone, arm64 and armv7 behaviour at run time, and the "from the internet" tag (Android has none).
 
 CI does exactly this in `.github/actions/android-project`, then signs the release APK (with the release key if its secrets are set, otherwise with the standard Android debug key) and runs the emulator tests in `ci/android/e2e.py`. `ci/discovery_test.py` runs two desktop peers built from the same code.
 
