@@ -19,8 +19,8 @@ def main(path, expect_debug=False):
             data = apk.read(name)
             for needle in BANNED:
                 if needle in data:
-                    if expect_debug and needle == b"DebugPeer":
-                        found = True
+                    if expect_debug:
+                        found = found or needle == b"DebugPeer"
                         continue
                     problems.append(f"{name} contains {needle.decode()}")
         manifest = apk.read("AndroidManifest.xml")
