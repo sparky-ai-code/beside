@@ -45,7 +45,7 @@ class WebView:
                         last = f"DevTools did not answer: {problem}"
                     page = next((p for p in pages if p.get("webSocketDebuggerUrl")), None)
                     if page is not None:
-                        self.ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30)
+                        self.ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=30, suppress_origin=True)
                         return
                     last = f"no page yet: {[p.get('url') for p in pages]}"
                 else:
