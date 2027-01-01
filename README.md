@@ -85,8 +85,8 @@ Needs JDK 17, Android SDK platform 37 with build-tools 37.0.0, NDK 27.3.13750724
 ```
 pnpm install
 pnpm tauri android init --ci
-cp -R src-tauri/android/. src-tauri/gen/android/     # Beside's manifest, activity and plugin
-pnpm tauri android build --apk --target aarch64,armv7,x86_64
+cp -R src-tauri/android/. src-tauri/gen/android/beside/   # Beside's manifest, activity and plugin
+pnpm tauri android build --apk --target aarch64 armv7 x86_64
 ```
 
 CI does exactly this in `.github/actions/android-project`, then signs the release APK (with the release key if its secrets are set, otherwise with the standard Android debug key) and runs the emulator tests in `ci/android/e2e.py`. `ci/discovery_test.py` runs two desktop peers built from the same code.

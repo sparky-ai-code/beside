@@ -5,7 +5,7 @@ inputs:
     description: "true for a debug build (test-only hooks included), false for a release build"
     required: true
   targets:
-    description: "Tauri Android targets, comma separated: aarch64 (arm64-v8a), armv7 (armeabi-v7a), x86_64"
+    description: "Tauri Android targets, space separated: aarch64 (arm64-v8a), armv7 (armeabi-v7a), x86_64"
     required: true
 outputs:
   apk:
@@ -60,7 +60,12 @@ runs:
       run: pnpm tauri android init --ci
     - name: Apply Beside's Android files
       shell: bash
-      run: cp -R src-tauri/android/. src-tauri/gen/android/
+      run: |
+        # The project folder is named after the app (gen/android/beside), so find it by its manifest.
+        manifest=$(find src-tauri/gen/android -path '*/app/src/main/AndroidManifest.xml' | head -1)
+        project_dir=${manifest%/app/src/main/AndroidManifest.xml}
+        echo "overlay into $project_dir"
+        cp -R src-tauri/android/. "$project_dir/"
     - name: Build
       shell: bash
       env:
@@ -68,9 +73,9 @@ runs:
         BUILD_TARGETS: ${{ inputs.targets }}
       run: |
         if [ "$BUILD_DEBUG" = "true" ]; then
-          pnpm tauri android build --debug --apk --target "$BUILD_TARGETS" --ci
+          pnpm tauri android build --debug --apk --target $BUILD_TARGETS --ci
         else
-          pnpm tauri android build --apk --target "$BUILD_TARGETS" --ci
+          pnpm tauri android build --apk --target $BUILD_TARGETS --ci
         fi
     - id: find
       name: Collect the APK

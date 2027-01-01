@@ -129,7 +129,7 @@ jobs:
         uses: ./.github/actions/android-project
         with:
           debug: "false"
-          targets: aarch64,armv7,x86_64
+          targets: aarch64 armv7 x86_64
       - name: Sign with the release key, or the standard debug key when none is set
         shell: bash
         env:
