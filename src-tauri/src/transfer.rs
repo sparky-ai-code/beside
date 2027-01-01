@@ -15,8 +15,10 @@ use std::{
 use ring::digest;
 use tokio::sync::mpsc;
 
+#[cfg(not(target_os = "android"))]
+use crate::files::create_new_dir;
 use crate::{
-    files::{self, create_new_dir, ensure_dirs},
+    files::{self, ensure_dirs},
     identity::hex,
     proto::{FileSpec, Frame, Msg, CHUNK},
 };
@@ -62,10 +64,7 @@ pub fn send(
     let stopped = || io::Error::other("stopped");
     for (index, (path, spec)) in job.iter().enumerate().skip(start) {
         let one = || -> io::Result<()> {
-            if fs::symlink_metadata(path)?.file_type().is_symlink() {
-                return Err(io::Error::other("it turned into a link"));
-            }
-            let mut file = File::open(path)?;
+            let mut file = files::open_source(path)?;
             let mut hash = hasher();
             let skip = if index == start { offset.min(spec.size) } else { 0 };
             stream(&mut file, skip, &mut hash, |_| Ok(()))?;
@@ -85,13 +84,32 @@ pub fn send(
     Ok(())
 }
 
+/// Where a file being received is kept until its hash checks out.
+enum Place {
+    /// A `.part` file in a real folder, renamed to its name when done.
+    Folder { path: PathBuf, dir: PathBuf },
+    /// Android: a pending MediaStore entry in Download/Beside, published when done.
+    #[cfg(target_os = "android")]
+    Media { uri: String, folder: String },
+}
+
 struct Part {
     file: File,
-    path: PathBuf,
-    dir: PathBuf,
+    place: Place,
     name: String,
     written: u64,
     hash: digest::Context,
+}
+
+/// Throws away an unfinished file.
+fn discard_place(place: &Place) {
+    match place {
+        Place::Folder { path, .. } => {
+            let _ = fs::remove_file(path);
+        }
+        #[cfg(target_os = "android")]
+        Place::Media { uri, .. } => crate::android::discard_download(uri),
+    }
 }
 
 /// An accepted transfer being received. Names in `files` are already cleaned.
@@ -110,12 +128,15 @@ pub struct Inbound {
 impl Inbound {
     /// Creates the destination folders. Existing ones are never reused.
     pub fn new(key: u64, files: Arc<Vec<FileSpec>>, root: PathBuf) -> io::Result<Inbound> {
-        fs::create_dir_all(&root)?;
+        files::prepare_root(&root)?;
         let mut tops = HashMap::new();
-        for spec in files.iter() {
-            if let Some((top, _)) = spec.path.split_once('/') {
-                if !tops.contains_key(top) {
-                    tops.insert(top.to_string(), create_new_dir(&root, top)?);
+        #[cfg(not(target_os = "android"))]
+        {
+            for spec in files.iter() {
+                if let Some((top, _)) = spec.path.split_once('/') {
+                    if !tops.contains_key(top) {
+                        tops.insert(top.to_string(), create_new_dir(&root, top)?);
+                    }
                 }
             }
         }
@@ -134,18 +155,34 @@ impl Inbound {
         self.files.get(self.index).map_or("", |f| &f.path)
     }
 
-    fn open_part(&mut self) -> io::Result<&mut Part> {
-        if self.part.is_none() {
-            let spec = self.files.get(self.index).ok_or_else(|| io::Error::other("more files than announced"))?;
-            let mut parts: Vec<&str> = spec.path.split('/').collect();
-            let name = parts.pop().unwrap_or_default().to_string();
+    /// Opens the place for the file at `index`: a `.part` file, or a pending MediaStore entry.
+    fn create_place(&self, parts: &[&str], name: &str) -> io::Result<(File, Place)> {
+        #[cfg(target_os = "android")]
+        {
+            let _ = (self, name);
+            let folder = parts.join("/");
+            let (file, uri) = crate::android::create_download(&folder, name)?;
+            Ok((file, Place::Media { uri, folder }))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
             let dir = match parts.split_first() {
                 Some((top, rest)) => ensure_dirs(&self.tops[*top], rest)?,
                 None => self.root.clone(),
             };
             let path = dir.join(format!("beside-{:016x}-{}.part", self.key, self.index));
             let file = files::create_part(&path)?;
-            self.part = Some(Part { file, path, dir, name, written: 0, hash: hasher() });
+            Ok((file, Place::Folder { path, dir }))
+        }
+    }
+
+    fn open_part(&mut self) -> io::Result<&mut Part> {
+        if self.part.is_none() {
+            let spec_path = self.files.get(self.index).ok_or_else(|| io::Error::other("more files than announced"))?.path.clone();
+            let mut parts: Vec<&str> = spec_path.split('/').collect();
+            let name = parts.pop().unwrap_or_default().to_string();
+            let (file, place) = self.create_place(&parts, &name)?;
+            self.part = Some(Part { file, place, name, written: 0, hash: hasher() });
         }
         Ok(self.part.as_mut().expect("just set"))
     }
@@ -163,20 +200,30 @@ impl Inbound {
         Ok(())
     }
 
-    /// Checks size and hash, then renames. Returns `true` after the last file.
+    /// Checks size and hash, then gives the file its name. Returns `true` after the last file.
     pub fn finish_file(&mut self, expected: &str) -> Result<bool, String> {
         self.open_part().map_err(|e| format!("Couldn't save: {e}"))?;
         let size = self.files[self.index].size;
         let part = self.part.take().expect("just opened");
         let good = part.written == size && hex(part.hash.finish().as_ref()) == expected;
-        drop(part.file);
+        let Part { file, place, name, .. } = part;
+        drop(file);
         if !good {
-            let _ = fs::remove_file(&part.path);
+            discard_place(&place);
             return Err(format!("{} arrived damaged, so it was thrown away.", self.files[self.index].path));
         }
-        // Fails on drives that can't store the tag (not NTFS); the file is still fine.
-        let _ = files::mark_from_internet(&part.path);
-        let saved = files::finish_part(&part.path, &part.dir, &part.name).map_err(|e| format!("Couldn't save: {e}"))?;
+        let saved = match place {
+            Place::Folder { path, dir } => {
+                // Fails on drives that can't store the tag (not NTFS); the file is still fine.
+                let _ = files::mark_from_internet(&path);
+                files::finish_part(&path, &dir, &name).map_err(|e| format!("Couldn't save: {e}"))?
+            }
+            #[cfg(target_os = "android")]
+            Place::Media { uri, folder } => {
+                let published = crate::android::publish(&uri, &folder, &name).map_err(|e| format!("Couldn't save: {e}"))?;
+                PathBuf::from(published)
+            }
+        };
         self.saved.push(saved);
         self.index += 1;
         Ok(self.index == self.files.len())
@@ -195,8 +242,9 @@ impl Inbound {
     /// Throws away the unfinished file and any folders left empty.
     pub fn discard(mut self) {
         if let Some(part) = self.part.take() {
-            drop(part.file);
-            let _ = fs::remove_file(part.path);
+            let Part { file, place, .. } = part;
+            drop(file);
+            discard_place(&place);
         }
         for top in self.tops.values() {
             // `remove_dir` only removes empty folders, so finished files stay.

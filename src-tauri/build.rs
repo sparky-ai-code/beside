@@ -19,6 +19,10 @@ fn main() {
             "transfer_files",
             "open_folder",
             "thumbnail",
+            "platform",
+            "shared_count",
+            "send_shared",
+            "ask_permissions",
         ]),
     ))
     .expect("tauri build failed");

@@ -1,0 +1,85 @@
+name: Android project
+description: Builds Beside's Android app with Tauri, with the overlay in src-tauri/android applied on top.
+inputs:
+  debug:
+    description: "true for a debug build (test-only hooks included), false for a release build"
+    required: true
+  targets:
+    description: "Tauri Android targets, comma separated: aarch64 (arm64-v8a), armv7 (armeabi-v7a), x86_64"
+    required: true
+outputs:
+  apk:
+    description: "The built APK, copied to the workspace root"
+    value: ${{ steps.find.outputs.apk }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+      with:
+        distribution: temurin
+        java-version: "17"
+    - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+    - name: Android SDK and NDK
+      shell: bash
+      run: |
+        yes | sdkmanager --licenses > /dev/null
+        sdkmanager --install "platform-tools" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "ndk;${NDK_VERSION}"
+        echo "NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      with:
+        toolchain: ${{ env.RUST_TOOLCHAIN }}
+        targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      with:
+        workspaces: src-tauri
+        key: android-${{ inputs.debug }}
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      with:
+        version: ${{ env.PNPM_VERSION }}
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: pnpm
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'src-tauri/Cargo.lock') }}
+        restore-keys: gradle-${{ runner.os }}-
+    - name: Generate the Android project
+      shell: bash
+      run: pnpm tauri android init --ci
+    - name: Apply Beside's Android files
+      shell: bash
+      run: cp -R src-tauri/android/. src-tauri/gen/android/
+    - name: Build
+      shell: bash
+      env:
+        BUILD_DEBUG: ${{ inputs.debug }}
+        BUILD_TARGETS: ${{ inputs.targets }}
+      run: |
+        if [ "$BUILD_DEBUG" = "true" ]; then
+          pnpm tauri android build --debug --apk --target "$BUILD_TARGETS" --ci
+        else
+          pnpm tauri android build --apk --target "$BUILD_TARGETS" --ci
+        fi
+    - id: find
+      name: Collect the APK
+      shell: bash
+      env:
+        BUILD_DEBUG: ${{ inputs.debug }}
+      run: |
+        if [ "$BUILD_DEBUG" = "true" ]; then
+          apk=$(find src-tauri/gen/android -name '*-debug.apk' -path '*outputs/apk*' | head -1)
+          cp "$apk" beside-debug.apk
+          echo "apk=beside-debug.apk" >> "$GITHUB_OUTPUT"
+        else
+          apk=$(find src-tauri/gen/android -name '*-release*.apk' -path '*outputs/apk*' | head -1)
+          cp "$apk" beside-release-unsigned.apk
+          echo "apk=beside-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+        fi
+        echo "copied $apk"

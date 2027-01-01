@@ -1,0 +1,60 @@
+name: Android emulator tests
+
+on:
+  workflow_call:
+    inputs:
+      api-level:
+        required: true
+        type: number
+      label:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: Emulator API ${{ inputs.api-level }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: beside-debug-apk
+          path: inputs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: beside-peer-linux
+          path: inputs
+      - name: Prepare the inputs
+        run: |
+          mv inputs/beside-debug.apk beside-debug.apk
+          mv inputs/beside peer && chmod +x peer
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Python library for the WebView driver
+        run: sudo apt-get update && sudo apt-get install -y python3-websocket
+      - name: Run the emulator tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ inputs.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          disable-spellchecker: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            export PATH="$ANDROID_HOME/platform-tools:$PATH"
+            python3 ci/android/e2e.py --serial emulator-5554 --apk beside-debug.apk --peer "$PWD/peer" --out "$PWD/evidence/${{ inputs.label }}"
+      - name: Screenshots, logcat and the peer's output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: evidence-${{ inputs.label }}
+          path: evidence/${{ inputs.label }}
+          if-no-files-found: warn

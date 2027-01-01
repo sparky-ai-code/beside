@@ -147,6 +147,7 @@ name = "beside"
 version = "0.1.0"
 dependencies = [
  "rcgen",
+ "libc",
  "ring",
  "rustls",
  "serde",

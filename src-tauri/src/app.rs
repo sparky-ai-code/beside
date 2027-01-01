@@ -488,20 +488,36 @@ impl Core {
         self.changed.notify_one();
     }
 
+    /// Checks that a friend is connected and no outgoing transfer is already running.
+    fn check_can_send(&self, peer: &str) -> Result<(), String> {
+        let state = self.lock();
+        if !state.sessions.get(peer).is_some_and(|s| s.connected) {
+            return Err("Connect to your friend first.".into());
+        }
+        if state.transfers.iter().any(|t| t.peer == peer && !t.incoming && t.status.open()) {
+            return Err("Wait for the current transfer to finish, or cancel it.".into());
+        }
+        Ok(())
+    }
+
     /// Picked or dropped paths, going to a connected friend.
     pub fn send_paths(&self, peer: &str, paths: &[PathBuf]) -> Result<(), String> {
-        let busy = "Wait for the current transfer to finish, or cancel it.";
-        {
-            let state = self.lock();
-            if !state.sessions.get(peer).is_some_and(|s| s.connected) {
-                return Err("Connect to your friend first.".into());
-            }
-            if state.transfers.iter().any(|t| t.peer == peer && !t.incoming && t.status.open()) {
-                return Err(busy.into());
-            }
+        self.check_can_send(peer)?;
+        let job = files::collect(paths)?;
+        self.queue(peer, job)
+    }
+
+    /// Files already listed by the platform (Android pickers and Share), as (address, spec).
+    pub fn send_listed(&self, peer: &str, job: Vec<(PathBuf, FileSpec)>) -> Result<(), String> {
+        self.check_can_send(peer)?;
+        self.queue(peer, job)
+    }
+
+    fn queue(&self, peer: &str, job: Vec<(PathBuf, FileSpec)>) -> Result<(), String> {
+        if job.is_empty() {
+            return Err("There are no files in there.".into());
         }
-        let job = Arc::new(files::collect(paths)?);
-        if !self.command(peer, Cmd::Send(job)) {
+        if !self.command(peer, Cmd::Send(Arc::new(job))) {
             return Err("The connection was lost.".into());
         }
         Ok(())

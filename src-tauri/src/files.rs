@@ -3,13 +3,14 @@
 //! both the sender and the receiver.
 
 use std::{
-    ffi::OsStr,
     fs::{self, File, OpenOptions},
-    io,
-    os::windows::ffi::OsStrExt,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
+use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
+#[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, MoveFileExW};
 
 use crate::proto::{FileSpec, MAX_FILE, MAX_FILES};
@@ -161,11 +162,13 @@ pub fn collect(paths: &[PathBuf]) -> Result<Vec<(PathBuf, FileSpec)>, String> {
     Ok(out)
 }
 
+#[cfg(windows)]
 fn wide(s: &OsStr) -> Vec<u16> {
     s.encode_wide().chain([0]).collect()
 }
 
 /// `std` adds the long-path prefix for its own calls; raw Win32 calls need it too.
+#[cfg(windows)]
 fn wide_path(path: &Path) -> Vec<u16> {
     let text = path.as_os_str().to_string_lossy();
     if text.len() > 240 && !text.starts_with(r"\\") {
@@ -174,6 +177,7 @@ fn wide_path(path: &Path) -> Vec<u16> {
     wide(path.as_os_str())
 }
 
+#[cfg(windows)]
 pub fn free_space(dir: &Path) -> u64 {
     let mut free = 0u64;
     let ok = unsafe {
@@ -184,6 +188,68 @@ pub fn free_space(dir: &Path) -> u64 {
     } else {
         free
     }
+}
+
+/// Free bytes for whoever may save here. On Android the Downloads folder is reached
+/// through MediaStore, so the shared storage root stands in for it.
+#[cfg(unix)]
+pub fn free_space(dir: &Path) -> u64 {
+    let target = if cfg!(target_os = "android") { Path::new("/storage/emulated/0") } else { dir };
+    let Ok(text) = std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(target.as_os_str())) else {
+        return 0;
+    };
+    // SAFETY: `statvfs` only writes into the struct we pass, and the path is NUL-terminated.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(text.as_ptr(), &mut stat) } != 0 {
+        return 0;
+    }
+    (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64)
+}
+
+/// Creates the Beside folder where files are saved. Android saves through MediaStore,
+/// so there is no folder to make there.
+pub fn prepare_root(root: &Path) -> io::Result<()> {
+    if cfg!(target_os = "android") {
+        return Ok(());
+    }
+    fs::create_dir_all(root)
+}
+
+/// The `content://` address of a file picked on Android, if this path is one.
+pub fn content_uri(path: &Path) -> Option<&str> {
+    path.to_str().filter(|text| text.starts_with("content://"))
+}
+
+/// Opens a file to send. Android hands out content addresses; links are never followed.
+pub fn open_source(path: &Path) -> io::Result<File> {
+    if let Some(uri) = content_uri(path) {
+        return open_content(uri);
+    }
+    if fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(io::Error::other("it turned into a link"));
+    }
+    File::open(path)
+}
+
+#[cfg(target_os = "android")]
+fn open_content(uri: &str) -> io::Result<File> {
+    crate::android::open_uri(uri)
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_content(_uri: &str) -> io::Result<File> {
+    Err(io::Error::other("only Android reads content addresses"))
+}
+
+/// Reads a small file for a thumbnail, refusing anything bigger than `max`.
+pub fn read_capped(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let mut file = open_source(path)?;
+    if file.metadata()?.len() > max {
+        return Err(io::Error::other("too big for a preview"));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn numbered(name: &str, n: u32, is_dir: bool) -> String {
@@ -232,13 +298,20 @@ pub fn create_part(path: &Path) -> io::Result<File> {
 
 /// Windows' "this came from the internet" tag, so SmartScreen still checks the file.
 /// Only NTFS can hold it.
+#[cfg(windows)]
 pub fn mark_from_internet(path: &Path) -> io::Result<()> {
     let mut stream = path.as_os_str().to_os_string();
     stream.push(":Zone.Identifier");
     fs::write(PathBuf::from(stream), "[ZoneTransfer]\r\nZoneId=3\r\n")
 }
 
+#[cfg(not(windows))]
+pub fn mark_from_internet(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 /// Gives a finished partial file its real name without ever overwriting.
+#[cfg(windows)]
 pub fn finish_part(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
     for n in 1..10_000 {
         let target = dir.join(numbered(name, n, false));
@@ -249,6 +322,23 @@ pub fn finish_part(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
         let err = io::Error::last_os_error();
         if fs::symlink_metadata(&target).is_err() {
             return Err(err);
+        }
+    }
+    Err(io::Error::other("too many files with the same name"))
+}
+
+/// A hard link fails when the name is taken, so nothing is ever overwritten.
+#[cfg(not(windows))]
+pub fn finish_part(part: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
+    for n in 1..10_000 {
+        let target = dir.join(numbered(name, n, false));
+        match fs::hard_link(part, &target) {
+            Ok(()) => {
+                let _ = fs::remove_file(part);
+                return Ok(target);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
         }
     }
     Err(io::Error::other("too many files with the same name"))

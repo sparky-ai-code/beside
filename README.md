@@ -1,8 +1,9 @@
 # Beside
 
-Send files, folders and photos to a friend's Windows PC on the same network. No accounts, no cloud, no codes to type to find each other.
+Send files, folders and photos between a friend's Windows PC or Android phone on the same network. No accounts, no cloud, no codes to type to find each other.
 
 **[Download for Windows](https://github.com/sparky-ai-code/beside/releases/latest)**
+**Android:** see [Install on Android](#install-on-android).
 
 ![Beside connected to a friend](docs/beside.png)
 
@@ -11,6 +12,33 @@ Send files, folders and photos to a friend's Windows PC on the same network. No 
 3. Drop files on your friend's screen, or use the buttons. Your friend sees every name, the size and their free space, and accepts or declines.
 
 Received files go to `Downloads\Beside`. Friends you have paired with reconnect without a code, but files always need accepting.
+
+## Install on Android
+
+Beside is not on Google Play. Every pull request's CI run builds the app: open the run on GitHub, then download the **Beside-android** artifact. Unzip it and open the APK on the phone. Android asks you to allow installs from this source once.
+
+- **Lowest version:** Android 7.0 (API 24). CI tests the app on emulators running Android 7.0 and Android 14 only.
+- **Architectures:** arm64-v8a and armeabi-v7a for phones, x86_64 for emulators.
+
+Android asks for **Nearby devices** (Android 13 and newer; used only to see friends on the Wi-Fi, never for location) and **Notifications** (to show transfer progress). Without Nearby devices friends can't see each other. Allow it in Settings → Apps → Beside → Permissions.
+
+### Send and receive on Android
+
+1. Open Beside on both phones or phones and PCs. Friends appear in the list by themselves.
+2. Tap your friend, then **Connect**. Compare the six-digit code on both screens. Your friend taps **Accept**, you tap **Codes match**.
+3. **Send files**, **Send photos** or **Send a folder** opens Android's own picker. Or share a photo from any app to Beside (Share menu), then tap **Send the shared file to …** on a connected friend.
+4. Your friend sees every name, the size and their free space, and taps **Accept** or **Decline**.
+
+Received files go to **Download/Beside**, where Files and Gallery show them. Transfers keep going when the screen is off or you leave the app: a notification shows progress and a **Cancel** button. Beside never opens or installs anything for you.
+
+### Android and Windows differ here
+
+- **"From the internet" tag:** Windows tags downloads so SmartScreen checks them. Android has no such tag, so Beside cannot add it. Files are still checked with SHA-256 before they get their name.
+- **Your key** is kept in the app's private storage and is excluded from cloud backup and device-to-device transfer. Like on Windows, anything that can read the app's data can read the key.
+- **Discovery** needs Nearby devices (Android 13+) and, while visible, holds Wi-Fi multicast open. Beside makes no location requests.
+- **Friends' keys, pairing, name cleaning, size limits and the accept-first rule** work exactly as on Windows.
+- **Test-only hooks** (a peer address and a file list, read from launch extras) exist only in debug builds. Release builds are checked in CI for them.
+- **Not on a real phone yet:** everything here was tested on Android emulators (API 34 and API 24, x86_64). Real phones, the Share menu tapped by a person, and a Wi-Fi change on a phone were not tested.
 
 **Friends can't see you?** Allow Beside for private networks when Windows Firewall asks, or in Windows Security → Firewall → Allow an app.
 
@@ -49,3 +77,17 @@ pnpm test
 ```
 
 Two copies on one PC, for trying it out: `beside.exe --profile a` and `beside.exe --profile b`.
+
+### Android
+
+Needs JDK 17, Android SDK platform 37 with build-tools 37.0.0, NDK 27.2.12479018 and the Rust targets `aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`.
+
+```
+pnpm install
+pnpm tauri android init --ci
+cp -R src-tauri/android/. src-tauri/gen/android/     # Beside's manifest, activity and plugin
+pnpm tauri android build --apk --target aarch64,armv7,x86_64
+```
+
+CI does exactly this in `.github/actions/android-project`, then signs the release APK (with the release key if its secrets are set, otherwise with the standard Android debug key) and runs the emulator tests in `ci/android/e2e.py`. `ci/discovery_test.py` runs two desktop peers built from the same code.
+
